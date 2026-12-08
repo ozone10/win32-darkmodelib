@@ -1669,6 +1669,13 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 	RECT rcSelTab{};
 	TabCtrl_GetItemRect(hWnd, iTab, &rcSelTab);
 
+	auto holdClip = ::CreateRectRgn(0, 0, 0, 0);
+	if (::GetClipRgn(hdc, holdClip) != 1)
+	{
+		::DeleteObject(holdClip);
+		holdClip = nullptr;
+	}
+
 	::ExcludeClipRect(hdc, rcSelTab.left, rcSelTab.top, rcSelTab.right, rcSelTab.bottom);
 	rcSelTab.bottom -= 1;
 
@@ -1676,15 +1683,10 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 	const RECT rcCont{ rect.left, rcSelTab.bottom, rect.right, rect.bottom };
 	dmlib_paint::paintRoundFrameRect(hdc, rcCont, dmlib::getEdgePen(), roundness, roundness);
 
+	::SelectClipRgn(hdc, holdClip);
+
 	const auto hPen = dmlib_paint::GdiObject{ hdc, dmlib::getEdgePen(), true };
 	const auto hFont = dmlib_paint::GdiObject{ hdc, hWnd };
-
-	auto holdClip = ::CreateRectRgn(0, 0, 0, 0);
-	if (::GetClipRgn(hdc, holdClip) != 1)
-	{
-		::DeleteObject(holdClip);
-		holdClip = nullptr;
-	}
 
 	POINT ptCursor{};
 	::GetCursorPos(&ptCursor);
@@ -1701,12 +1703,13 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 
 		if (isOwnerDraw)
 		{
+			const auto ctlId = static_cast<UINT>(::GetDlgCtrlID(hWnd));
 			const DRAWITEMSTRUCT dis{
 				ODT_TAB
-				, 0
+				, ctlId
 				, static_cast<UINT>(i)
 				, ODA_DRAWENTIRE
-				, ODS_DEFAULT
+				, static_cast<UINT>((iSelTab == i) ? ODS_SELECTED : ODS_DEFAULT)
 				, hWnd
 				, hdc
 				, rcItem
@@ -1714,7 +1717,7 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 			};
 
 			::SetTextColor(hdc, (iSelTab == i) ? dmlib::getTextColor() : dmlib::getDarkerTextColor());
-			::SendMessage(::GetParent(hWnd), WM_DRAWITEM, 0, reinterpret_cast<LPARAM>(&dis));
+			::SendMessage(::GetParent(hWnd), WM_DRAWITEM, ctlId, reinterpret_cast<LPARAM>(&dis));
 			continue;
 		}
 
